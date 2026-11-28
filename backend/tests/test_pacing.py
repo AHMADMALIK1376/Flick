@@ -101,3 +101,33 @@ def test_the_voice_speaks_at_a_teachers_pace(tmp_path):
     old.update_settings({"voice_speed": 1.0})  # chosen again after the move: kept too
     old.brisker_voice()
     assert old.get_settings().voice_speed == 1.0
+
+
+async def test_stopping_during_the_wait_for_a_slides_audio_really_stops(tmp_path):
+    """Stop cancels the talk's task. Waiting for a slide's first audio swallowed that cancel, so the
+    old talk kept going behind the new one when Flick was started again: it did not start, or glitched."""
+    gate = threading.Event()
+
+    class HeldVoice(FakeVoice):
+        def synthesize(self, text, voice, speed):
+            gate.wait(2)
+            return super().synthesize(text, voice, speed)
+
+    speaker = make_speaker(tmp_path, voice=HeldVoice())
+    task = asyncio.ensure_future(speaker.ready(["The first words of the slide."]))
+    await asyncio.sleep(0.1)  # waiting for the audio to be made
+    task.cancel()
+    gate.set()
+    await asyncio.wait([task], timeout=2)
+    assert task.cancelled()
+    speaker.close()
+
+
+def test_a_sentence_in_two_pieces_with_a_short_ending_is_split_without_error():
+    """"list assignment index out of range": the short ending was popped inside the assignment that
+    joins it to the piece before, which fails when there are exactly two pieces. It stopped the talk."""
+    text = "The database itself decides which rows each person is allowed to see on every query, okay."
+    chunks = speech_chunks(text)
+    assert len(chunks) == 1 and chunks[0].endswith("okay.")
+    many = "One two three four five six seven eight nine ten eleven twelve thirteen fourteen, fifteen sixteen seventeen, ok."
+    assert " ".join(speech_chunks(many)) == many
