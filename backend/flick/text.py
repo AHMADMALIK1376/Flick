@@ -203,6 +203,10 @@ _GOTO = re.compile(
     r"\b(go(ing)?|jump|move|skip|switch|head|come)\b.{0,12}\b(back\s+)?to\b|\bback to\b|\breturn to\b|\brevisit\b"
     r"|\b(open|show|display|bring up|put up)\b|\btake (me|us) (back )?to\b|\bpe (jao|jayen|chalo)\b|\bwapas\b"
 )
+#: "Restart from slide 2", "carry on from slide 2": move there and keep going (not a one-slide detour).
+_RESTART = re.compile(r"\b(restart|start over|start again|begin again|(start|begin|continue|carry on|resume|go on) from)\b")
+#: "Go back to slide 2": backwards, so a teacher looks at it again and then returns to where they were.
+_GOING_BACK = re.compile(r"\bback\b|\breturn\b|\brevisit\b|\bwapas\b")
 _AGAIN = re.compile(
     r"\b(again|once more|one more time|repeat|re-?explain|re-?do|recap|revise|dobara|phir se)\b"
 )
@@ -230,6 +234,12 @@ def _slide_target(t: str) -> Optional[SlideTarget]:
     return None
 
 
+def is_going_back(text: str) -> bool:
+    """ "Go back to slide 2" (and not "restart from slide 2")."""
+    t = text.lower()
+    return bool(_GOING_BACK.search(t)) and not _RESTART.search(t)
+
+
 def parse_slide_request(text: str) -> Optional[SlideRequest]:
     """
     "Go to slide number 6 and explain me again"         → explain slide 6 (then come back)
@@ -251,6 +261,8 @@ def parse_slide_request(text: str) -> Optional[SlideRequest]:
         return None
     board = "example" if _EXAMPLE.search(t) else "draw" if _DRAW.search(t) else "auto"
     explain = bool(EXPLAIN_VERB.search(t) or _AGAIN.search(t) or _PRESENT_VERB.search(t)) or board != "auto"
+    if _RESTART.search(t) and board == "auto":
+        return SlideRequest(target, "goto", "auto")
     if explain:
         return SlideRequest(target, "explain", board)
     if _GOTO.search(t):

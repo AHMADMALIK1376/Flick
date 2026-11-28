@@ -23,6 +23,9 @@ from .test_presenting import wait_for
         ("Slide 6 dobara samjhao", 6, "explain", "auto"),
         ("go to slide 6", 6, "goto", "auto"),
         ("open slide 3", 3, "goto", "auto"),
+        ("restart the presentation from slide 2", 2, "goto", "auto"),
+        ("go back to slide 2 and restart from there", 2, "goto", "auto"),
+        ("start from slide 2", 2, "goto", "auto"),
     ],
 )
 def test_requests(text, slide, action, board):
@@ -156,3 +159,28 @@ async def test_slide_that_does_not_exist(db):
     await deck_with(service, 3)
     answer = await service.ask("Go back to slide 9 and explain it")
     assert answer.origin == "error" and "3 slides" in answer.answer
+
+
+async def test_go_back_in_a_talk_explains_then_returns(db, tmp_path):
+    """"Go back to slide 2" at slide 5: slide 2 once, then back to slide 5 (not on to slide 3)."""
+    speaker = make_speaker(tmp_path)
+    service = make_service(db, speaker=speaker)
+    await deck_with(service, 6)
+    service.start_presenting(from_slide=5)
+    await wait_for(lambda: service.presenter.slide == 5)
+    answer = await service.ask("Flick, go back to slide 2")
+    assert "slide 2" in answer.answer and "back to slide 5" in answer.answer
+    service.presenter.stop()
+    speaker.close()
+
+
+async def test_restart_from_a_slide_carries_on_in_order(db, tmp_path):
+    speaker = make_speaker(tmp_path)
+    service = make_service(db, speaker=speaker)
+    await deck_with(service, 5)
+    service.start_presenting(from_slide=5)
+    await wait_for(lambda: service.presenter.slide == 5)
+    answer = await service.ask("Flick, go back to slide 2 and restart from there")
+    assert "carries on" in answer.answer
+    service.presenter.stop()
+    speaker.close()

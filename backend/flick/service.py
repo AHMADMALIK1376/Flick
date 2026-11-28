@@ -41,6 +41,7 @@ from .text import (
     is_plain_explain_request,
     needs_routing,
     parse_draw_request,
+    is_going_back,
     parse_slide_request,
     SlideRequest,
     parse_present_command,
@@ -857,6 +858,9 @@ class FlickService:
             self.db.add_log(answer, deck.id)
             return answer
 
+        if presenting and request.action == "goto" and here and number < here and is_going_back(question):
+            # "Go back to slide 2" in a talk: explain slide 2, then return to where it was (slide 5), not carry on from 2.
+            request = SlideRequest(request.target, "explain", request.board)
         if presenting:
             if request.action == "goto":
                 self.presenter.jump_to(number)
