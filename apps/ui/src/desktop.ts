@@ -8,6 +8,10 @@ export interface FlickDesktop {
   onListening(callback: (listening: boolean) => void): () => void;
   showCard(): void;
   hideCard(): void;
+  /** Card window: drag it by its top bar ('start' on press, 'end' on release). */
+  dragCard?(phase: 'start' | 'end'): void;
+  /** Card window: shrink to just the top bar, or open again. */
+  setCardCollapsed?(collapsed: boolean): void;
   showCanvas(): void;
   hideCanvas(): void;
   /** Mic window: a small button, or the bigger question box (which can take typing). */

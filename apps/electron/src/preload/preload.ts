@@ -30,6 +30,10 @@ contextBridge.exposeInMainWorld('flick', {
   /** Card window: show or hide the floating card. */
   showCard: () => ipcRenderer.send('flick:show-card'),
   hideCard: () => ipcRenderer.send('flick:hide-card'),
+  /** Card window: drag it by its top bar ('start' on press, 'end' on release). */
+  dragCard: (phase: 'start' | 'end') => ipcRenderer.send('flick:card-drag', phase),
+  /** Card window: shrink to just the top bar, or open again. */
+  setCardCollapsed: (collapsed: boolean) => ipcRenderer.send('flick:card-collapsed', collapsed),
   /** Whiteboard window: show or hide it. */
   showCanvas: () => ipcRenderer.send('flick:show-canvas'),
   hideCanvas: () => ipcRenderer.send('flick:hide-canvas'),

@@ -4,8 +4,8 @@
 // States: waiting → thinking → (searching) → streaming → answer, or error.
 // Speaking aloud automatically is done by Electron; the Speak button here is a manual replay.
 import { ActionIcon, Anchor, Badge, Box, Button, Group, Loader, ScrollArea, Stack, Text } from '@mantine/core';
-import { IconExternalLink, IconPlayerStop, IconVolume, IconX } from '@tabler/icons-react';
-import { useEffect, useReducer, useRef, useState } from 'react';
+import { IconExternalLink, IconMinus, IconPlayerStop, IconVolume, IconWindowMaximize, IconX } from '@tabler/icons-react';
+import { useEffect, useReducer, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { api } from '../../api/flick';
 import { OriginBadge } from '../../components/OriginBadge';
 import { useFlickEvent } from '../../hooks/useEvents';
@@ -26,6 +26,7 @@ export function AnswerCard() {
   const [state, dispatch] = useReducer(answerReducer, initialCardState);
   const [hotkey, setHotkey] = useState('Ctrl+Shift+Space');
   const [hovered, setHovered] = useState(false);
+  const [collapsed, setCollapsed] = useState(false); // shrunk to just the top bar
   const hideTimer = useRef<number | undefined>(undefined);
 
   useEffect(() => {
@@ -49,6 +50,18 @@ export function AnswerCard() {
     if (lastPresentState.current === 'paused' && presenter.status.state === 'presenting') dispatch({ type: 'hide' });
     lastPresentState.current = presenter.status.state;
   }, [presenter.status.state]);
+
+  const shrink = (value: boolean) => {
+    setCollapsed(value);
+    desktop?.setCardCollapsed?.(value);
+  };
+  // A question or an answer opens the card again: it must not go unseen.
+  useEffect(() => {
+    if (state.phase !== 'hidden') {
+      setCollapsed(false);
+      desktop?.setCardCollapsed?.(false);
+    }
+  }, [state.phase]);
 
   // Desktop app: "Listening…" while the mic records; show the window when there is something to show.
   useEffect(() => desktop?.onListening((on) => on && dispatch({ type: 'listening' })), []);
@@ -90,16 +103,26 @@ export function AnswerCard() {
           overflow: 'hidden',
         }}
       >
-        <Header state={state} presenting={presenting && state.phase === 'hidden'} onClose={() => dispatch({ type: 'hide' })} />
-        <ScrollArea style={{ flex: 1 }} px={16} pt={14} pb={6}>
-          {presenting && state.phase === 'hidden' ? <PresentBody presenter={presenter} /> : <Body state={state} hotkey={hotkey} />}
-        </ScrollArea>
-        {presenting && state.phase === 'hidden' ? (
-          <Group px={16} pt={8} pb={14} justify="center">
-            <PresentControls presenter={presenter} size="md" />
-          </Group>
-        ) : (
-          <Footer state={state} />
+        <Header
+          state={state}
+          presenting={presenting && state.phase === 'hidden'}
+          collapsed={collapsed}
+          onToggle={() => shrink(!collapsed)}
+          onClose={() => dispatch({ type: 'hide' })}
+        />
+        {!collapsed && (
+          <>
+            <ScrollArea style={{ flex: 1 }} px={16} pt={14} pb={6}>
+              {presenting && state.phase === 'hidden' ? <PresentBody presenter={presenter} /> : <Body state={state} hotkey={hotkey} />}
+            </ScrollArea>
+            {presenting && state.phase === 'hidden' ? (
+              <Group px={16} pt={8} pb={14} justify="center">
+                <PresentControls presenter={presenter} size="md" />
+              </Group>
+            ) : (
+              <Footer state={state} />
+            )}
+          </>
         )}
       </Stack>
     </Box>
@@ -130,7 +153,28 @@ function PresentBody({ presenter }: { presenter: Presenter }) {
   );
 }
 
-function Header({ state, presenting, onClose }: { state: CardState; presenting: boolean; onClose: () => void }) {
+function Header({
+  state,
+  presenting,
+  collapsed,
+  onToggle,
+  onClose,
+}: {
+  state: CardState;
+  presenting: boolean;
+  collapsed: boolean;
+  onToggle: () => void;
+  onClose: () => void;
+}) {
+  // The top bar is the handle: press and drag to move the card, double-click to shrink or open it.
+  // (The window never takes focus, so Electron follows the pointer for us: see main.ts.)
+  const onlyBar = (e: { target: EventTarget }) => !(e.target as HTMLElement).closest('button');
+  const grab = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || !onlyBar(e)) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    desktop?.dragCard?.('start');
+  };
+  const drop = () => desktop?.dragCard?.('end');
   let badge = null;
   if (presenting) {
     badge = (
@@ -148,7 +192,12 @@ function Header({ state, presenting, onClose }: { state: CardState; presenting: 
       px={14}
       py={12}
       wrap="nowrap"
-      style={{ background: colors.soft, borderBottom: `1px solid ${colors.border}` }}
+      onPointerDown={grab}
+      onPointerUp={drop}
+      onPointerCancel={drop}
+      onDoubleClick={(e) => onlyBar(e) && onToggle()}
+      title="Drag to move · double-click to shrink"
+      style={{ background: colors.soft, borderBottom: collapsed ? 'none' : `1px solid ${colors.border}`, cursor: 'grab', userSelect: 'none', touchAction: 'none' }}
     >
       <LogoMark size={22} />
       <Text fz={14} fw={800} c={colors.ink}>
@@ -156,6 +205,14 @@ function Header({ state, presenting, onClose }: { state: CardState; presenting: 
       </Text>
       {badge}
       <Box style={{ flex: 1 }} />
+      <ActionIcon
+        variant="subtle"
+        color="gray"
+        aria-label={collapsed ? 'Open the card' : 'Shrink the card to a bar'}
+        onClick={onToggle}
+      >
+        {collapsed ? <IconWindowMaximize size={15} /> : <IconMinus size={16} />}
+      </ActionIcon>
       <ActionIcon variant="subtle" color="gray" aria-label="Hide answer card" onClick={onClose}>
         <IconX size={16} />
       </ActionIcon>
