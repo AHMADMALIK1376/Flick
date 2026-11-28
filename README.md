@@ -164,9 +164,9 @@ Disclosed as required by the competition rules.
 
 | | Role |
 |---|---|
-| **Ahmad Malik** | Lead: AI, backend, desktop app |
-| **Muhammad Mehdi Kazmi** | Frontend and backend features |
-| **Syed Anas** | Pitch, demo video, documentation |
+| **Ahmad Malik** | Team lead: AI and full testing |
+| **Muhammad Mehdi Kazmi** | Frontend |
+| **Syed Anas** | Backend |
 
 BSCS students, Fall 2026.
 
