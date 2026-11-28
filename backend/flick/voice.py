@@ -133,7 +133,8 @@ def speech_chunks(sentence: str, max_words: int = CHUNK_WORDS) -> list[str]:
         else:
             chunks.append(piece)
     if len(chunks) > 1 and len(chunks[-1].split()) < 3:  # never end on a tiny stub
-        chunks[-2] = f"{chunks[-2]} {chunks.pop()}"
+        tail = chunks.pop()  # (popping inside the assignment below broke with exactly two pieces)
+        chunks[-1] = f"{chunks[-1]} {tail}"
     return [c.strip() for c in chunks if c.strip()]
 
 
@@ -404,7 +405,10 @@ class Speaker:
         When the slide was made ahead of time (the usual case) this returns at once."""
         if not self.available() or self._closed:
             return
-        chunks = [chunk for text in texts if can_voice(text) for chunk in speech_chunks(text)][:4]
+        try:
+            chunks = [chunk for text in texts if can_voice(text) for chunk in speech_chunks(text)][:4]
+        except Exception:  # only a wait for audio: never a reason to stop the talk
+            return
         loop = asyncio.get_running_loop()
         end = loop.time() + timeout
         made = 0.0
@@ -416,9 +420,13 @@ class Speaker:
                 clip = await asyncio.wait_for(asyncio.shield(asyncio.wrap_future(self._make(chunk, urgent=True), loop=loop)), left)
             except asyncio.TimeoutError:
                 return
-            except BaseException:  # cancelled by Stop, or could not be made: nothing to wait for
+            except asyncio.CancelledError:
+                if asyncio.current_task().cancelling():  # type: ignore[union-attr]
+                    raise  # Stop cancelled the talk: it must really stop, or it runs on behind the next one
+                return  # only the audio was cancelled (the speaker was stopped): nothing to wait for
+            except Exception:  # could not be made: nothing to wait for
                 return
-            made += clip.seconds
+            made += getattr(clip, "seconds", 0.0)
 
     def stop(self) -> None:
         """Stops at once: the sentence playing now is cut and the queue is emptied."""
