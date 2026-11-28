@@ -52,6 +52,7 @@ export function AnswerCard() {
   }, [presenter.status.state]);
 
   const shrink = (value: boolean) => {
+    console.log(`[card] shrink ${value} (bridge: ${typeof desktop?.setCardCollapsed})`);
     setCollapsed(value);
     desktop?.setCardCollapsed?.(value);
   };
@@ -170,6 +171,7 @@ function Header({
   // (The window never takes focus, so Electron follows the pointer for us: see main.ts.)
   const onlyBar = (e: { target: EventTarget }) => !(e.target as HTMLElement).closest('button');
   const grab = (e: ReactPointerEvent<HTMLDivElement>) => {
+    console.log(`[card] press (bridge: ${typeof desktop?.dragCard})`);
     if (e.button !== 0 || !onlyBar(e)) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     desktop?.dragCard?.('start');

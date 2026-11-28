@@ -73,6 +73,10 @@ export function createCard(ui: UiSource, backend: BackendInfo): BrowserWindow {
   );
   win.setAlwaysOnTop(true, 'screen-saver'); // stay above the PowerPoint slide show
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+  // Lines the card page logs with "[card]" show up in this terminal, to see what its buttons do.
+  win.webContents.on('console-message', (_e, _level, message) => {
+    if (message.startsWith('[card]')) console.log(`[flick] ${message}`);
+  });
   load(win, ui, backend, 'card');
   return win;
 }

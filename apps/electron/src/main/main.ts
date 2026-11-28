@@ -148,6 +148,7 @@ ipcMain.on('flick:hide-card', () => {
 let dragTimer: NodeJS.Timeout | undefined;
 let openSize: { width: number; height: number } = { ...CARD_SIZE };
 ipcMain.on('flick:card-drag', (_event, phase: unknown) => {
+  console.log(`[flick] card-drag ${String(phase)}`);
   if (dragTimer) clearInterval(dragTimer);
   dragTimer = undefined;
   if (phase !== 'start' || !card || card.isDestroyed()) return;
@@ -164,6 +165,7 @@ ipcMain.on('flick:card-drag', (_event, phase: unknown) => {
   }, 12);
 });
 ipcMain.on('flick:card-collapsed', (_event, shrink: unknown) => {
+  console.log(`[flick] card-collapsed ${String(shrink)}`);
   if (!card || card.isDestroyed()) return;
   const bounds = card.getBounds();
   if (shrink === true) {
