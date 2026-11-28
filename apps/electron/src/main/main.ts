@@ -11,7 +11,7 @@
  *   npm run start     uses the built UI (apps/ui/dist: run `npm run build` there first)
  *   npm run dev       uses the Vite dev server at http://127.0.0.1:5173 (`npm run dev` in apps/ui)
  */
-import { app, BrowserWindow, dialog, ipcMain, session, Tray } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, screen, session, Tray } from 'electron';
 import * as fs from 'fs';
 import * as path from 'path';
 import { BackendClient, DesktopSettings } from './backend-client';
@@ -20,6 +20,7 @@ import { safeError, safeLog } from './logging';
 import { Backend, BackendInfo, launchPlan } from './sidecar';
 import { createTray } from './tray';
 import { canvasBounds, micBounds, createCanvas, createCard, createDashboard, createMic, createPresenter, UiSource } from './windows';
+import { CARD_SIZE, collapsed, dragged, expanded } from './card-geometry';
 
 const SETTINGS_SYNC_MS = 3000;
 const DEV_UI_URL = 'http://127.0.0.1:5173';
@@ -141,6 +142,36 @@ ipcMain.on('flick:show-card', showCard);
 ipcMain.on('flick:hide-card', () => {
   cardWaiting = false;
   card?.hide();
+});
+// The card can be dragged by its top bar and shrunk to just that bar. The window cannot take focus (it
+// must not pull it from PowerPoint), so the drag is done here, following the pointer, not by the system.
+let dragTimer: NodeJS.Timeout | undefined;
+let openSize: { width: number; height: number } = { ...CARD_SIZE };
+ipcMain.on('flick:card-drag', (_event, phase: unknown) => {
+  if (dragTimer) clearInterval(dragTimer);
+  dragTimer = undefined;
+  if (phase !== 'start' || !card || card.isDestroyed()) return;
+  const start = card.getBounds();
+  const grab = screen.getCursorScreenPoint();
+  const started = Date.now();
+  dragTimer = setInterval(() => {
+    if (!card || card.isDestroyed() || Date.now() - started > 30_000) {
+      if (dragTimer) clearInterval(dragTimer);
+      return;
+    }
+    const now = screen.getCursorScreenPoint();
+    card.setBounds(dragged(start, grab, now, screen.getDisplayNearestPoint(now).workArea));
+  }, 12);
+});
+ipcMain.on('flick:card-collapsed', (_event, shrink: unknown) => {
+  if (!card || card.isDestroyed()) return;
+  const bounds = card.getBounds();
+  if (shrink === true) {
+    openSize = { width: bounds.width, height: bounds.height };
+    card.setBounds(collapsed(bounds));
+  } else {
+    card.setBounds(expanded(bounds, openSize, screen.getDisplayMatching(bounds).workArea));
+  }
 });
 ipcMain.on('flick:show-canvas', () => {
   if (!canvas || canvas.isDestroyed()) return;
